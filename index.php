@@ -139,10 +139,11 @@ $exportPayload = [
             <p>Aplikasi Simulasi Topologi Jaringan Komputer Nirkabel Berbasis Web</p>
         </div>
         <div class="user-bar">
-                <?php if ($isLoggedIn): ?>
+            <?php if ($isLoggedIn): ?>
                 <span>Halo, <strong><?= htmlspecialchars($namaLengkap) ?></strong> (<?= htmlspecialchars($role) ?>)</span>
+                <a href="pembelajaran.php" class="btn-login">Paket Pembelajaran</a>
                 <a href="paket_sim.php" class="btn-login">Simulasi Paket &amp; SPOF</a>
-                <button type="button" id="btn-export-summary" class="btn-export">Unduh Ringkasan (.txt)</button>
+                <button type="button" id="btn-export-summary" class="btn-export">Unduh Ringkasan (.pdf)</button>
                 <a href="logout.php" class="btn-logout">Logout</a>
             <?php else: ?>
                 <span>Akses Langsung: <strong>Mode Tamu</strong></span>
@@ -408,6 +409,142 @@ $exportPayload = [
     <script>
         window.NETSIM_EXPORT_DATA = <?= json_encode($exportPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
     </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="js/app.js"></script>
+    <script>
+        (function () {
+            const exportBtn = document.getElementById('btn-export-summary');
+            if (!exportBtn) return;
+
+            function getDomText(id, fallback = '') {
+                const el = document.getElementById(id);
+                return el ? el.textContent.trim() : fallback;
+            }
+
+            function getListItems(listId) {
+                const ul = document.getElementById(listId);
+                if (!ul) return [];
+                return Array.from(ul.querySelectorAll('li'))
+                    .map((li) => li.textContent.replace(/\s+/g, ' ').trim())
+                    .filter((txt) => txt && !txt.toLowerCase().includes('belum ada'));
+            }
+
+            function buildPdfLines() {
+                const payload = window.NETSIM_EXPORT_DATA || {};
+                const user = payload.user || {};
+                const report = payload.report || {};
+                const explored = report.explored_topologies || {};
+
+                const namaUser = user.nama_lengkap || 'Pengguna';
+                const roleUser = user.role || 'user';
+                const waktuCetak = new Date().toLocaleString('id-ID');
+
+                const simCount = getDomText('report-sim-count', String(report.total_simulations ?? 0));
+                const designCount = getDomText('report-design-count', String(report.total_designs ?? 0));
+                const bestQuiz = getDomText('report-best-quiz', String(report.best_quiz_score ?? 0));
+                const avgQuizText = getDomText('report-avg-quiz', `${report.avg_quiz_score ?? 0}/100`);
+                const exploredText = getDomText('report-explored-count', '');
+
+                const exploredLabels = ['star', 'mesh', 'p2p', 'p2mp'].map((key) => {
+                    const badge = document.querySelector(`[data-topo-badge="${key}"]`);
+                    if (badge) return badge.textContent.replace(/\s+/g, ' ').trim();
+                    return `${key.toUpperCase()}: ${explored[key] ? 'Teruji' : 'Belum'}`;
+                });
+
+                const domLogs = getListItems('history-list');
+                const logLines = domLogs.length
+                    ? domLogs.map((item, i) => `  ${i + 1}. ${item}`)
+                    : (Array.isArray(payload.logs) && payload.logs.length
+                        ? payload.logs.map((r, i) => `  ${i + 1}. ${r.topology_name} - ${r.status_summary} (${r.created_at})`)
+                        : ['  Belum ada riwayat simulasi tersimpan.']);
+
+                const domQuizzes = getListItems('quiz-history-list');
+                const quizLines = domQuizzes.length
+                    ? domQuizzes.map((item, i) => `  ${i + 1}. ${item}`)
+                    : (Array.isArray(payload.quizzes) && payload.quizzes.length
+                        ? payload.quizzes.map((q, i) => `  ${i + 1}. Nilai ${q.score}/100 - ${Number(q.passed) === 1 ? 'Lulus' : 'Perlu Latihan'} (${q.created_at})`)
+                        : ['  Belum ada riwayat skor kuis tersimpan.']);
+
+                const designLines = (Array.isArray(payload.designs) && payload.designs.length)
+                    ? payload.designs.map((d, i) => {
+                        const downInfo = d.down_indices ? `Down: ${d.down_indices}` : 'Normal';
+                        const noteInfo = d.scenario_note ? ` | Catatan: ${d.scenario_note}` : '';
+                        return `  ${i + 1}. ${d.title} [${String(d.topology_type || '').toUpperCase()} · ${downInfo}]${noteInfo} (${d.created_at})`;
+                    })
+                    : ['  Belum ada rancangan tersimpan.'];
+
+                return [
+                    'RINGKASAN HASIL SIMULASI & EVALUASI - NETSIM',
+                    '================================================',
+                    `Nama Pengguna : ${namaUser}`,
+                    `Peran         : ${roleUser}`,
+                    `Waktu Unduh   : ${waktuCetak}`,
+                    '',
+                    '1. RAPOR BELAJAR',
+                    `   - Total Simulasi    : ${simCount}`,
+                    `   - Rancangan Tersimpan : ${designCount}`,
+                    `   - Skor Kuis Terbaik : ${bestQuiz}`,
+                    `   - Rata-rata Kuis    : ${avgQuizText}${exploredText ? ` | Topologi diuji: ${exploredText}` : ''}`,
+                    `   - Status Topologi   : ${exploredLabels.join(' | ')}`,
+                    '',
+                    '2. RIWAYAT SIMULASI TERAKHIR',
+                    ...logLines,
+                    '',
+                    '3. RIWAYAT SKOR KUIS',
+                    ...quizLines,
+                    '',
+                    '4. RANCANGAN TOPOLOGI TERSIMPAN',
+                    ...designLines
+                ].join('\n');
+            }
+
+            exportBtn.addEventListener('click', () => {
+                if (!window.jspdf || !window.jspdf.jsPDF) {
+                    alert('Library jsPDF belum termuat. Periksa koneksi internet lalu coba lagi.');
+                    return;
+                }
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                const marginX = 14;
+                const maxWidth = 182;
+                let cursorY = 18;
+
+                const rawText = buildPdfLines();
+                const wrappedLines = doc.splitTextToSize(rawText, maxWidth);
+
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(10.5);
+
+                wrappedLines.forEach((line, idx) => {
+                    if (cursorY > 280) {
+                        doc.addPage();
+                        cursorY = 18;
+                    }
+                    if (idx === 0) {
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(13);
+                        doc.text(line, marginX, cursorY);
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(10.5);
+                        cursorY += 7;
+                    } else {
+                        doc.text(line, marginX, cursorY);
+                        cursorY += 5.5;
+                    }
+                });
+
+                const namaFile = String(window.NETSIM_EXPORT_DATA?.user?.nama_lengkap || 'Pengguna')
+                    .replace(/[^a-zA-Z0-9_-]+/g, '_') || 'Pengguna';
+
+                doc.save(`Ringkasan_NetSim_${namaFile}.pdf`);
+            });
+        })();
+    </script>
 </body>
 </html>
