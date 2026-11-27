@@ -1,0 +1,629 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #f1f5f9;
+    color: #0f172a;
+    line-height: 1.5;
+}
+
+/* Header Utama */
+.main-header {
+    background: linear-gradient(135deg, #0f172a, #1e3a8a);
+    color: #ffffff;
+    padding: 1.15rem 1.75rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.15);
+}
+
+.main-header h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.main-header p {
+    font-size: 0.86rem;
+    color: #cbd5e1;
+    margin-top: 0.15rem;
+}
+
+.user-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.88rem;
+}
+
+.btn-login,
+.btn-logout {
+    text-decoration: none;
+    padding: 0.45rem 0.9rem;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+}
+
+.btn-login {
+    background: #0284c7;
+    color: #ffffff;
+}
+
+.btn-login:hover {
+    background: #0369a1;
+}
+
+.btn-logout {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fecaca;
+    border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.btn-logout:hover {
+    background: rgba(239, 68, 68, 0.35);
+    color: #ffffff;
+}
+
+/* Layout Utama: Kontrol di Kiri, Visualisasi Luas di Kanan */
+.container {
+    width: 100%;
+    max-width: 1400px;
+    margin: 1.4rem auto;
+    padding: 0 1.25rem;
+    display: grid;
+    grid-template-columns: 325px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.control-panel {
+    width: 100%;
+    min-width: 0;
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 1.2rem;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.visualization-area {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 1.4rem 1.5rem;
+    border: 2px solid #93c5fd;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+    position: sticky;
+    top: 1.1rem;
+}
+
+.control-panel h2 {
+    font-size: 1.02rem;
+    color: #0f172a;
+    margin-bottom: 0.75rem;
+}
+
+#topology-select {
+    width: 100%;
+    padding: 0.62rem 0.72rem;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-size: 0.9rem;
+    font-weight: 500;
+    margin-bottom: 0.9rem;
+    cursor: pointer;
+}
+
+#topology-select:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+/* Tombol Aksi */
+.action-buttons {
+    display: flex;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.btn {
+    flex: 1;
+    padding: 0.62rem 0.8rem;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.btn.primary {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+
+.btn.primary:hover {
+    background-color: #1d4ed8;
+}
+
+.btn.secondary {
+    background-color: #e2e8f0;
+    color: #1e293b;
+}
+
+.btn.secondary:hover {
+    background-color: #cbd5e1;
+}
+
+/* Kotak Info, Status, Riwayat & Rancangan */
+.info-box,
+.status-box,
+.history-box,
+.design-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.85rem 0.95rem;
+    margin-bottom: 0.9rem;
+}
+
+.history-box {
+    border-left: 4px solid #0ea5e9;
+}
+
+.design-box {
+    border-left: 4px solid #16a34a;
+    margin-bottom: 0;
+}
+
+.info-box h3,
+.status-box h3,
+.history-box h3,
+.design-box h3 {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+    margin-bottom: 0.45rem;
+}
+
+.info-box p {
+    font-size: 0.84rem;
+    color: #334155;
+    line-height: 1.55;
+}
+
+/* Penjelasan Panjang Topologi di Panel Informasi Topologi */
+.topo-detail p {
+    font-size: 0.83rem;
+    color: #334155;
+    line-height: 1.52;
+    margin-bottom: 0.45rem;
+}
+
+.topo-detail p:last-child {
+    margin-bottom: 0;
+}
+
+.topo-detail p.topo-heading {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 0.45rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.topo-detail ul {
+    margin: 0.15rem 0 0.55rem 1.15rem;
+    font-size: 0.82rem;
+    color: #334155;
+    line-height: 1.48;
+}
+
+.topo-detail li {
+    margin-bottom: 0.2rem;
+}
+
+.status {
+    display: inline-block;
+    padding: 0.32rem 0.68rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.status.disconnected {
+    background-color: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.status.warning {
+    background-color: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+}
+
+.status.connected {
+    background-color: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.history-list,
+.design-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.48rem;
+    font-size: 0.82rem;
+    color: #334155;
+}
+
+.history-list li {
+    background: #ffffff;
+    padding: 0.5rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+}
+
+.history-list small {
+    display: block;
+    color: #64748b;
+    font-size: 0.74rem;
+    margin-top: 0.12rem;
+}
+
+.empty-history {
+    color: #64748b;
+    font-style: italic;
+}
+
+.guest-note {
+    font-size: 0.82rem;
+    color: #475569;
+    line-height: 1.48;
+}
+
+.guest-note a {
+    color: #0284c7;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.guest-note a:hover {
+    text-decoration: underline;
+}
+
+/* Simpan & Muat Rancangan */
+.design-save-row {
+    display: flex;
+    gap: 0.45rem;
+}
+
+#design-title-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.83rem;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.btn.small-btn {
+    flex: 0 0 auto;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.82rem;
+}
+
+.design-feedback {
+    font-size: 0.78rem;
+    margin-top: 0.4rem;
+    min-height: 1em;
+    font-weight: 500;
+}
+
+.design-list {
+    margin-top: 0.5rem;
+}
+
+.design-item {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.55rem 0.65rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.design-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.design-meta strong {
+    font-size: 0.83rem;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.design-meta span {
+    font-size: 0.76rem;
+    color: #334155;
+}
+
+.design-meta small {
+    font-size: 0.72rem;
+    color: #64748b;
+}
+
+.design-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+
+.btn-load-design {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+    border-radius: 6px;
+    padding: 0.3rem 0.55rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-delete-design {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 6px;
+    padding: 0.24rem 0.48rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* Area Visualisasi & Legenda */
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+}
+
+.visualization-area h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.legend {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #1e3a8a;
+    background: #eff6ff;
+    padding: 0.42rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid #bfdbfe;
+}
+
+.legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.dot.center {
+    background-color: #2563eb;
+}
+
+.dot.client {
+    background-color: #0284c7;
+}
+
+.dot.active {
+    background-color: #22c55e;
+}
+
+.dot.down {
+    background-color: #ef4444;
+}
+
+#network-canvas {
+    width: 100%;
+    max-width: 100%;
+    aspect-ratio: 820 / 480;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    background: radial-gradient(circle at center, #132240 0%, #060b16 100%);
+    border-radius: 14px;
+    border: 2px solid #2563eb;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+    cursor: pointer;
+}
+
+.canvas-tip {
+    margin-top: 0.8rem;
+    text-align: center;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: #334155;
+}
+
+/* Bagian Kuis */
+.quiz-section {
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto 2rem;
+    padding: 0 1.25rem;
+}
+
+.quiz-header,
+.quiz-grid {
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.quiz-header {
+    padding: 1.2rem 1.35rem;
+    margin-bottom: 1.15rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.quiz-header h2 {
+    font-size: 1.08rem;
+    color: #0f172a;
+}
+
+.quiz-header p {
+    font-size: 0.86rem;
+    color: #64748b;
+    margin-top: 0.2rem;
+}
+
+.quiz-grid {
+    padding: 1.3rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.quiz-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.95rem;
+}
+
+.quiz-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+}
+
+.quiz-item .question {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #0f172a;
+    margin-bottom: 0.5rem;
+}
+
+.quiz-item label {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    color: #334155;
+    margin-bottom: 0.3rem;
+    cursor: pointer;
+}
+
+.quiz-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.quiz-result {
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    font-size: 0.88rem;
+}
+
+.quiz-result.hidden {
+    display: none;
+}
+
+.quiz-result.pass {
+    background: #dcfce7;
+    border: 1px solid #86efac;
+    color: #14532d;
+}
+
+.quiz-result.fail {
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    color: #78350f;
+}
+
+.quiz-save-note {
+    font-size: 0.82rem;
+    margin-top: 0.3rem;
+}
+
+.quiz-history-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #2563eb;
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+}
+
+.quiz-history-card h3 {
+    font-size: 0.84rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #475569;
+    margin-bottom: 0.6rem;
+}
+
+@media (max-width: 1024px) {
+    .container {
+        grid-template-columns: 1fr;
+    }
+
+    .visualization-area {
+        position: static;
+    }
+
+    .quiz-grid {
+        grid-template-columns: 1fr;
+    }
+}

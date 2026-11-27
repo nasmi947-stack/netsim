@@ -1,0 +1,293 @@
+<?php
+session_start();
+
+require_once 'config/database.php';
+
+$isLoggedIn = isset($_SESSION['user_id']);
+$namaLengkap = $isLoggedIn ? ($_SESSION['nama_lengkap'] ?? 'Pengguna') : 'Mode Tamu';
+$role = $isLoggedIn ? ($_SESSION['role'] ?? 'guest') : 'guest';
+
+$recentLogs = [];
+$recentQuizzes = [];
+$savedDesigns = [];
+
+if ($isLoggedIn) {
+    $userId = (int) $_SESSION['user_id'];
+
+    try {
+        $logStmt = $pdo->prepare("
+            SELECT topology_name, status_summary, created_at
+            FROM simulation_logs
+            WHERE user_id = :user_id
+            ORDER BY created_at DESC
+            LIMIT 5
+        ");
+        $logStmt->execute([':user_id' => $userId]);
+        $recentLogs = $logStmt->fetchAll();
+    } catch (PDOException $e) {
+        $recentLogs = [];
+    }
+
+    try {
+        $quizStmt = $pdo->prepare("
+            SELECT score, total_questions, passed, created_at
+            FROM quiz_results
+            WHERE user_id = :user_id
+            ORDER BY created_at DESC
+            LIMIT 5
+        ");
+        $quizStmt->execute([':user_id' => $userId]);
+        $recentQuizzes = $quizStmt->fetchAll();
+    } catch (PDOException $e) {
+        $recentQuizzes = [];
+    }
+
+    try {
+        $designStmt = $pdo->prepare("
+            SELECT id, title, topology_type, down_indices, created_at
+            FROM saved_topologies
+            WHERE user_id = :user_id
+            ORDER BY created_at DESC, id DESC
+            LIMIT 10
+        ");
+        $designStmt->execute([':user_id' => $userId]);
+        $savedDesigns = $designStmt->fetchAll();
+    } catch (PDOException $e) {
+        $savedDesigns = [];
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetSim - Aplikasi Simulasi Topologi Jaringan Nirkabel</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-logged-in="<?= $isLoggedIn ? '1' : '0' ?>">
+    <header class="main-header">
+        <div>
+            <h1>NetSim (Network Simulation)</h1>
+            <p>Aplikasi Simulasi Topologi Jaringan Komputer Nirkabel Berbasis Web</p>
+        </div>
+        <div class="user-bar">
+            <?php if ($isLoggedIn): ?>
+                <span>Halo, <strong><?= htmlspecialchars($namaLengkap) ?></strong> (<?= htmlspecialchars($role) ?>)</span>
+                <a href="logout.php" class="btn-logout">Logout</a>
+            <?php else: ?>
+                <span>Akses Langsung: <strong>Mode Tamu</strong></span>
+                <a href="login.php" class="btn-login">Login</a>
+            <?php endif; ?>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- Kolom Kiri: Panel Kontrol -->
+        <section class="control-panel">
+            <h2>1. Pilih Topologi Jaringan</h2>
+            <select id="topology-select">
+                <option value="star">Topologi Star (Access Point)</option>
+                <option value="mesh">Topologi Mesh</option>
+                <option value="p2p">Point-to-Point (P2P)</option>
+                <option value="p2mp">Point-to-Multipoint (P2MP)</option>
+            </select>
+
+            <div class="action-buttons">
+                <button type="button" id="btn-simulate" class="btn primary">Jalankan Simulasi Koneksi</button>
+                <button type="button" id="btn-reset" class="btn secondary">Reset</button>
+            </div>
+
+            <!-- Panel Informasi Topologi -->
+            <div class="info-box">
+                <h3>Informasi Topologi</h3>
+                <p id="topology-info">Perangkat terhubung ke satu titik pusat, seperti access point.</p>
+            </div>
+
+            <!-- Panel Status Koneksi -->
+            <div class="status-box">
+                <h3>Status Koneksi</h3>
+                <p id="connection-status" class="status disconnected">Belum Terhubung</p>
+            </div>
+
+            <!-- Riwayat Simulasi Terakhir -->
+            <div class="history-box">
+                <h3>Riwayat Simulasi Terakhir</h3>
+                <?php if (!$isLoggedIn): ?>
+                    <p class="guest-note">
+                        Anda sedang memakai <strong>Mode Tamu</strong>. Simulasi tetap bisa dijalankan penuh, dan <a href="login.php">login</a> jika ingin menyimpan riwayat ke database.
+                    </p>
+                <?php else: ?>
+                    <ul id="history-list" class="history-list">
+                        <?php if (empty($recentLogs)): ?>
+                            <li class="empty-history">Belum ada riwayat simulasi tersimpan.</li>
+                        <?php else: ?>
+                            <?php foreach ($recentLogs as $row): ?>
+                                <li>
+                                    <strong><?= htmlspecialchars($row['topology_name']) ?></strong> —
+                                    <span><?= htmlspecialchars($row['status_summary']) ?></span>
+                                    <small>(<?= htmlspecialchars($row['created_at']) ?>)</small>
+                                </li>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+
+            <!-- Simpan & Muat Rancangan Topologi -->
+            <div class="design-box">
+                <h3>Simpan &amp; Muat Rancangan</h3>
+                <?php if (!$isLoggedIn): ?>
+                    <p class="guest-note">
+                        Atur topologi dan klik perangkat (<em>Down/Aktif</em>) secara bebas di <strong>Mode Tamu</strong>, lalu <a href="login.php">login</a> untuk menyimpan dan memuat ulang rancangan.
+                    </p>
+                <?php else: ?>
+                    <div class="design-save-row">
+                        <input
+                            type="text"
+                            id="design-title-input"
+                            maxlength="100"
+                            placeholder="Nama rancangan (misal: Star AP Down)"
+                        >
+                        <button type="button" id="btn-save-design" class="btn primary small-btn">Simpan</button>
+                    </div>
+                    <p id="design-feedback" class="design-feedback"></p>
+
+                    <ul id="saved-designs-list" class="design-list">
+                        <?php if (empty($savedDesigns)): ?>
+                            <li class="empty-history">Belum ada rancangan tersimpan.</li>
+                        <?php else: ?>
+                            <?php foreach ($savedDesigns as $d): ?>
+                                <li class="design-item" data-id="<?= (int)$d['id'] ?>">
+                                    <div class="design-meta">
+                                        <strong><?= htmlspecialchars($d['title']) ?></strong>
+                                        <span>
+                                            <?= strtoupper(htmlspecialchars($d['topology_type'])) ?>
+                                            <?= $d['down_indices'] !== '' ? ' · Down: ' . htmlspecialchars($d['down_indices']) : ' · Normal' ?>
+                                        </span>
+                                        <small><?= htmlspecialchars($d['created_at']) ?></small>
+                                    </div>
+                                    <div class="design-item-actions">
+                                        <button
+                                            type="button"
+                                            class="btn-load-design"
+                                            data-topology="<?= htmlspecialchars($d['topology_type']) ?>"
+                                            data-down="<?= htmlspecialchars($d['down_indices']) ?>"
+                                        >Muat</button>
+                                        <button
+                                            type="button"
+                                            class="btn-delete-design"
+                                            data-id="<?= (int)$d['id'] ?>"
+                                            title="Hapus rancangan"
+                                        >&times;</button>
+                                    </div>
+                                </li>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <!-- Kolom Kanan: Area Visualisasi Jaringan -->
+        <section class="visualization-area">
+            <div class="section-header">
+                <h2>2. Visualisasi Jaringan Nirkabel</h2>
+                <div class="legend">
+                    <span class="legend-item"><i class="dot center"></i> Titik Pusat</span>
+                    <span class="legend-item"><i class="dot client"></i> Perangkat</span>
+                    <span class="legend-item"><i class="dot active"></i> Sinyal Aktif</span>
+                    <span class="legend-item"><i class="dot down"></i> Gangguan / Down</span>
+                </div>
+            </div>
+            <canvas id="network-canvas" width="820" height="480"></canvas>
+            <p class="canvas-tip">Tips: Klik perangkat pada visualisasi untuk mensimulasikan gangguan (Down/Aktif).</p>
+        </section>
+    </main>
+
+    <!-- Bagian Kuis Evaluasi -->
+    <section class="quiz-section">
+        <div class="quiz-header">
+            <div>
+                <h2>3. Kuis Evaluasi Topologi Jaringan Nirkabel</h2>
+                <p>Kerjakan langsung di halaman ini. Skor langsung muncul, dan tersimpan otomatis ke akun jika sudah login.</p>
+            </div>
+            <?php if (!$isLoggedIn): ?>
+                <a href="login.php" class="btn-login">Login untuk Simpan Skor</a>
+            <?php endif; ?>
+        </div>
+
+        <div class="quiz-grid">
+            <form id="quiz-form" class="quiz-form">
+                <div class="quiz-item">
+                    <p class="question">1. Karakteristik utama topologi <strong>Star</strong> pada jaringan nirkabel adalah...</p>
+                    <label><input type="radio" name="q1" value="a" required> Perangkat terhubung ke satu titik pusat seperti Access Point</label>
+                    <label><input type="radio" name="q1" value="b"> Setiap perangkat hanya terhubung satu arah membentuk lingkaran</label>
+                    <label><input type="radio" name="q1" value="c"> Hanya menghubungkan dua titik secara langsung tanpa percabangan</label>
+                </div>
+
+                <div class="quiz-item">
+                    <p class="question">2. Keunggulan utama topologi <strong>Mesh</strong> saat satu jalur terganggu adalah...</p>
+                    <label><input type="radio" name="q2" value="a" required> Biaya perangkat paling murah dibanding topologi lain</label>
+                    <label><input type="radio" name="q2" value="b"> Node saling terhubung melalui beberapa jalur alternatif</label>
+                    <label><input type="radio" name="q2" value="c"> Tidak memerlukan konfigurasi alamat atau jalur sama sekali</label>
+                </div>
+
+                <div class="quiz-item">
+                    <p class="question">3. Topologi <strong>Point-to-Point (P2P)</strong> paling tepat menggambarkan koneksi...</p>
+                    <label><input type="radio" name="q3" value="a" required> Dua titik secara langsung melalui jaringan nirkabel</label>
+                    <label><input type="radio" name="q3" value="b"> Satu base station ke puluhan perangkat klien sekaligus</label>
+                    <label><input type="radio" name="q3" value="c"> Jaringan kabel tunggal utama dengan terminal di ujungnya</label>
+                </div>
+
+                <div class="quiz-item">
+                    <p class="question">4. Pada topologi <strong>Point-to-Multipoint (P2MP)</strong>, pola komunikasinya adalah...</p>
+                    <label><input type="radio" name="q4" value="a" required> Semua perangkat wajib terhubung penuh satu sama lain</label>
+                    <label><input type="radio" name="q4" value="b"> Hanya dua router yang saling bertukar paket data</label>
+                    <label><input type="radio" name="q4" value="c"> Satu titik pusat menghubungkan beberapa titik lainnya</label>
+                </div>
+
+                <div class="quiz-item">
+                    <p class="question">5. Jika <strong>Access Point</strong> pada topologi Star mengalami gangguan (<em>Down</em>), apa dampaknya?</p>
+                    <label><input type="radio" name="q5" value="a" required> Paket data tetap lancar antar-klien melalui jalur cadangan</label>
+                    <label><input type="radio" name="q5" value="b"> Komunikasi perangkat klien melalui titik pusat terputus</label>
+                    <label><input type="radio" name="q5" value="c"> Kecepatan transmisi nirkabel meningkat otomatis</label>
+                </div>
+
+                <div class="quiz-actions">
+                    <button type="submit" id="btn-submit-quiz" class="btn primary">Kirim Jawaban Kuis</button>
+                    <button type="reset" id="btn-reset-quiz" class="btn secondary">Bersihkan Jawaban</button>
+                </div>
+
+                <div id="quiz-result" class="quiz-result hidden"></div>
+            </form>
+
+            <aside class="quiz-history-card">
+                <h3>Riwayat Skor Kuis</h3>
+                <?php if (!$isLoggedIn): ?>
+                    <p class="guest-note">
+                        Anda sedang di <strong>Mode Tamu</strong>. Kuis tetap bisa dikerjakan penuh, dan <a href="login.php">login</a> untuk menyimpan nilai serta status kelulusan ke database.
+                    </p>
+                <?php else: ?>
+                    <ul id="quiz-history-list" class="history-list">
+                        <?php if (empty($recentQuizzes)): ?>
+                            <li class="empty-history">Belum ada riwayat skor kuis tersimpan.</li>
+                        <?php else: ?>
+                            <?php foreach ($recentQuizzes as $qRow): ?>
+                                <?php $statusLabel = ((int)$qRow['passed'] === 1) ? 'Lulus' : 'Perlu Latihan'; ?>
+                                <li>
+                                    <strong>Nilai <?= (int)$qRow['score'] ?>/100</strong> —
+                                    <span><?= htmlspecialchars($statusLabel) ?></span>
+                                    <small>(<?= htmlspecialchars($qRow['created_at']) ?>)</small>
+                                </li>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </ul>
+                <?php endif; ?>
+            </aside>
+        </div>
+    </section>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
