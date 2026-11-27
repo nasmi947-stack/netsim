@@ -44,7 +44,7 @@ if ($isLoggedIn) {
 
     try {
         $designStmt = $pdo->prepare("
-            SELECT id, title, topology_type, down_indices, created_at
+            SELECT id, title, topology_type, down_indices, scenario_note, created_at
             FROM saved_topologies
             WHERE user_id = :user_id
             ORDER BY created_at DESC, id DESC
@@ -101,7 +101,7 @@ if ($isLoggedIn) {
             <!-- Panel Informasi Topologi -->
             <div class="info-box">
                 <h3>Informasi Topologi</h3>
-                <p id="topology-info">Perangkat terhubung ke satu titik pusat, seperti access point.</p>
+                <div id="topology-info"></div>
             </div>
 
             <!-- Panel Status Koneksi -->
@@ -139,7 +139,7 @@ if ($isLoggedIn) {
                 <h3>Simpan &amp; Muat Rancangan</h3>
                 <?php if (!$isLoggedIn): ?>
                     <p class="guest-note">
-                        Atur topologi dan klik perangkat (<em>Down/Aktif</em>) secara bebas di <strong>Mode Tamu</strong>, lalu <a href="login.php">login</a> untuk menyimpan dan memuat ulang rancangan.
+                        Atur topologi dan klik perangkat (<em>Down/Aktif</em>) secara bebas di <strong>Mode Tamu</strong>, lalu <a href="login.php">login</a> untuk menyimpan skenario, catatan, dan memuat ulang rancangan.
                     </p>
                 <?php else: ?>
                     <div class="design-save-row">
@@ -147,10 +147,16 @@ if ($isLoggedIn) {
                             type="text"
                             id="design-title-input"
                             maxlength="100"
-                            placeholder="Nama rancangan (misal: Star AP Down)"
+                            placeholder="Nama rancangan (misal: Mesh Router 1 Down)"
                         >
                         <button type="button" id="btn-save-design" class="btn primary small-btn">Simpan</button>
                     </div>
+                    <input
+                        type="text"
+                        id="design-note-input"
+                        maxlength="255"
+                        placeholder="Catatan skenario (opsional, misal: jalur tetap lewat AP1 & AP2)"
+                    >
                     <p id="design-feedback" class="design-feedback"></p>
 
                     <ul id="saved-designs-list" class="design-list">
@@ -165,6 +171,9 @@ if ($isLoggedIn) {
                                             <?= strtoupper(htmlspecialchars($d['topology_type'])) ?>
                                             <?= $d['down_indices'] !== '' ? ' · Down: ' . htmlspecialchars($d['down_indices']) : ' · Normal' ?>
                                         </span>
+                                        <?php if (!empty($d['scenario_note'])): ?>
+                                            <em class="design-note-text"><?= htmlspecialchars($d['scenario_note']) ?></em>
+                                        <?php endif; ?>
                                         <small><?= htmlspecialchars($d['created_at']) ?></small>
                                     </div>
                                     <div class="design-item-actions">
@@ -173,6 +182,7 @@ if ($isLoggedIn) {
                                             class="btn-load-design"
                                             data-topology="<?= htmlspecialchars($d['topology_type']) ?>"
                                             data-down="<?= htmlspecialchars($d['down_indices']) ?>"
+                                            data-note="<?= htmlspecialchars($d['scenario_note'] ?? '') ?>"
                                         >Muat</button>
                                         <button
                                             type="button"

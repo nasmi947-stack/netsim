@@ -430,9 +430,10 @@ if (btnReset) {
     });
 }
 
-// Fitur Simpan & Muat Rancangan Topologi
+// Fitur Simpan & Muat Rancangan Topologi + Catatan Skenario
 const btnSaveDesign = document.getElementById('btn-save-design');
 const designTitleInput = document.getElementById('design-title-input');
+const designNoteInput = document.getElementById('design-note-input');
 const designFeedback = document.getElementById('design-feedback');
 const savedDesignsList = document.getElementById('saved-designs-list');
 
@@ -490,10 +491,15 @@ function createDesignListElement(design) {
         ? ` · Down: ${design.down_indices}`
         : ' · Normal';
 
+    const noteHtml = design.scenario_note && String(design.scenario_note).trim() !== ''
+        ? `<em class="design-note-text">${escapeHtml(design.scenario_note)}</em>`
+        : '';
+
     li.innerHTML = `
         <div class="design-meta">
             <strong>${escapeHtml(design.title)}</strong>
             <span>${escapeHtml(String(design.topology_type).toUpperCase())}${escapeHtml(downLabel)}</span>
+            ${noteHtml}
             <small>${escapeHtml(design.created_at || '')}</small>
         </div>
         <div class="design-item-actions">
@@ -502,6 +508,7 @@ function createDesignListElement(design) {
                 class="btn-load-design"
                 data-topology="${escapeHtml(design.topology_type)}"
                 data-down="${escapeHtml(design.down_indices || '')}"
+                data-note="${escapeHtml(design.scenario_note || '')}"
             >Muat</button>
             <button
                 type="button"
@@ -529,10 +536,12 @@ if (btnSaveDesign) {
         }
 
         const customTitle = designTitleInput ? designTitleInput.value.trim() : '';
+        const scenarioNote = designNoteInput ? designNoteInput.value.trim() : '';
         const payload = {
             title: customTitle,
             topology_type: topologySelect.value,
-            down_indices: getCurrentDownIndices()
+            down_indices: getCurrentDownIndices(),
+            scenario_note: scenarioNote
         };
 
         btnSaveDesign.disabled = true;
@@ -553,6 +562,7 @@ if (btnSaveDesign) {
                     savedDesignsList.prepend(newEl);
 
                     if (designTitleInput) designTitleInput.value = '';
+                    if (designNoteInput) designNoteInput.value = '';
                     setDesignFeedback(data.message || 'Rancangan tersimpan.', false);
                 } else {
                     setDesignFeedback(data.message || 'Gagal menyimpan rancangan.', true);
@@ -573,8 +583,13 @@ if (savedDesignsList) {
         if (loadBtn) {
             const topo = loadBtn.dataset.topology;
             const downCsv = loadBtn.dataset.down || '';
+            const noteText = loadBtn.dataset.note || '';
             applySavedDesign(topo, downCsv);
-            setDesignFeedback(`Rancangan "${topo.toUpperCase()}" dimuat ke canvas.`, false);
+            if (noteText.trim() !== '') {
+                setDesignFeedback(`Dimuat: "${noteText}"`, false);
+            } else {
+                setDesignFeedback(`Rancangan "${topo.toUpperCase()}" dimuat ke canvas.`, false);
+            }
             return;
         }
 

@@ -1,13 +1,12 @@
 <?php
 session_start();
-header('Content-Type: application/json; charset=utf-8');
+header('Content-Type: application/json');
 
 if (!isset($_SESSION['user_id'])) {
-    http_response_code(200);
     echo json_encode([
         'success' => false,
-        'guest' => true,
-        'message' => 'Mode tamu: silakan login untuk menyimpan atau memuat rancangan topologi.'
+        'guest'   => true,
+        'message' => 'Silakan login terlebih dahulu untuk mengelola rancangan topologi.'
     ]);
     exit;
 }
@@ -15,18 +14,16 @@ if (!isset($_SESSION['user_id'])) {
 require_once 'config/database.php';
 
 $userId = (int) $_SESSION['user_id'];
-$method = $_SERVER['REQUEST_METHOD'];
-$allowedTopologies = ['star', 'mesh', 'p2p', 'p2mp'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-// Muat daftar rancangan milik user
 if ($method === 'GET') {
     try {
         $stmt = $pdo->prepare("
-            SELECT id, title, topology_type, down_indices, created_at
+            SELECT id, title, topology_type, down_indices, scenario_note, created_at
             FROM saved_topologies
             WHERE user_id = :user_id
             ORDER BY created_at DESC, id DESC
-            LIMIT 15
+            LIMIT 10
         ");
         $stmt->execute([':user_id' => $userId]);
         $designs = $stmt->fetchAll();
@@ -36,111 +33,132 @@ if ($method === 'GET') {
             'designs' => $designs
         ]);
     } catch (PDOException $e) {
-        http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'Gagal memuat daftar rancangan.']);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Gagal memuat daftar rancangan.'
+        ]);
     }
     exit;
 }
 
-// Simpan rancangan baru
 if ($method === 'POST') {
-    $input = json_decode(file_get_contents('php://input'), true);
-    $title = trim((string)($input['title'] ?? ''));
-    $topologyType = strtolower(trim((string)($input['topology_type'] ?? '')));
-    $rawDownIndices = $input['down_indices'] ?? [];
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw, true);
 
-    if ($title === '') {
-        $title = 'Rancangan ' . strtoupper($topologyType);
-    }
-    if (mb_strlen($title) > 100) {
-        $title = mb_substr($title, 0, 100);
-    }
-
-    if (!in_array($topologyType, $allowedTopologies, true)) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Jenis topologi tidak valid.']);
+    if (!is_array($data)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Format data tidak valid.'
+        ]);
         exit;
     }
 
-    $cleanIndices = [];
-    if (is_array($rawDownIndices)) {
-        foreach ($rawDownIndices as $idx) {
-            if (is_int($idx) || (is_string($idx) && ctype_digit($idx))) {
+    $allowedTopologies = ['star', 'mesh', 'p2p', 'p2mp'];
+    $topologyType = strtolower(trim((string)($data['topology_type'] ?? 'star')));
+    if (!in_array($topologyType, $allowedTopologies, true)) {
+        $topologyType = 'star';
+    }
+
+    $title = trim((string)($data['title'] ?? ''));
+    if ($title === '') {
+        $title = 'Rancangan ' . strtoupper($topologyType);
+    }
+    $title = mb_substr($title, 0, 100);
+
+    $scenarioNote = trim((string)($data['scenario_note'] ?? ''));
+    $scenarioNote = mb_substr($scenarioNote, 0, 255);
+
+    $downIndicesArr = [];
+    if (isset($data['down_indices']) && is_array($data['down_indices'])) {
+        foreach ($data['down_indices'] as $idx) {
+            if (is_numeric($idx)) {
                 $num = (int) $idx;
-                if ($num >= 0 && $num <= 10 && !in_array($num, $cleanIndices, true)) {
-                    $cleanIndices[] = $num;
+                if ($num >= 0 && $num <= 10 && !in_array($num, $downIndicesArr, true)) {
+                    $downIndicesArr[] = $num;
                 }
             }
         }
     }
-    sort($cleanIndices);
-    $downIndicesStr = implode(',', $cleanIndices);
+    sort($downIndicesArr);
+    $downIndicesCsv = implode(',', $downIndicesArr);
 
     try {
-        $stmt = $pdo->prepare("
-            INSERT INTO saved_topologies (user_id, title, topology_type, down_indices)
-            VALUES (:user_id, :title, :topology_type, :down_indices)
+        $insertStmt = $pdo->prepare("
+            INSERT INTO saved_topologies (user_id, title, topology_type, down_indices, scenario_note)
+            VALUES (:user_id, :title, :topology_type, :down_indices, :scenario_note)
         ");
-        $stmt->execute([
-            ':user_id' => $userId,
-            ':title' => $title,
+        $insertStmt->execute([
+            ':user_id'       => $userId,
+            ':title'         => $title,
             ':topology_type' => $topologyType,
-            ':down_indices' => $downIndicesStr
+            ':down_indices'  => $downIndicesCsv,
+            ':scenario_note' => $scenarioNote
         ]);
 
         $newId = (int) $pdo->lastInsertId();
+        $fetchStmt = $pdo->prepare("
+            SELECT id, title, topology_type, down_indices, scenario_note, created_at
+            FROM saved_topologies
+            WHERE id = :id AND user_id = :user_id
+            LIMIT 1
+        ");
+        $fetchStmt->execute([
+            ':id'      => $newId,
+            ':user_id' => $userId
+        ]);
+        $savedDesign = $fetchStmt->fetch();
 
         echo json_encode([
             'success' => true,
-            'message' => 'Rancangan topologi berhasil disimpan.',
-            'design' => [
-                'id' => $newId,
-                'title' => $title,
-                'topology_type' => $topologyType,
-                'down_indices' => $downIndicesStr,
-                'created_at' => date('Y-m-d H:i:s')
-            ]
+            'message' => 'Rancangan & catatan skenario tersimpan.',
+            'design'  => $savedDesign
         ]);
     } catch (PDOException $e) {
-        http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'Gagal menyimpan rancangan ke database.']);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Gagal menyimpan rancangan ke database.'
+        ]);
     }
     exit;
 }
 
-// Hapus rancangan milik user
 if ($method === 'DELETE') {
-    $input = json_decode(file_get_contents('php://input'), true);
-    $designId = (int)($input['id'] ?? ($_GET['id'] ?? 0));
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw, true);
+    $id = isset($data['id']) ? (int) $data['id'] : 0;
 
-    if ($designId <= 0) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'ID rancangan tidak valid.']);
+    if ($id <= 0) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'ID rancangan tidak valid.'
+        ]);
         exit;
     }
 
     try {
-        $stmt = $pdo->prepare("
+        $delStmt = $pdo->prepare("
             DELETE FROM saved_topologies
             WHERE id = :id AND user_id = :user_id
         ");
-        $stmt->execute([
-            ':id' => $designId,
+        $delStmt->execute([
+            ':id'      => $id,
             ':user_id' => $userId
         ]);
 
-        if ($stmt->rowCount() > 0) {
-            echo json_encode(['success' => true, 'message' => 'Rancangan berhasil dihapus.']);
-        } else {
-            http_response_code(404);
-            echo json_encode(['success' => false, 'message' => 'Rancangan tidak ditemukan.']);
-        }
+        echo json_encode([
+            'success' => true,
+            'message' => 'Rancangan dihapus.'
+        ]);
     } catch (PDOException $e) {
-        http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'Gagal menghapus rancangan.']);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Gagal menghapus rancangan.'
+        ]);
     }
     exit;
 }
 
-http_response_code(405);
-echo json_encode(['success' => false, 'message' => 'Metode tidak diizinkan.']);
+echo json_encode([
+    'success' => false,
+    'message' => 'Metode tidak didukung.'
+]);

@@ -327,6 +327,17 @@ body {
     color: #0f172a;
 }
 
+#design-note-input {
+    width: 100%;
+    margin-top: 0.45rem;
+    padding: 0.48rem 0.65rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    background: #ffffff;
+    color: #0f172a;
+}
+
 .btn.small-btn {
     flex: 0 0 auto;
     padding: 0.5rem 0.75rem;
@@ -372,6 +383,14 @@ body {
 .design-meta span {
     font-size: 0.76rem;
     color: #334155;
+}
+
+.design-note-text {
+    display: block;
+    font-size: 0.77rem;
+    color: #0f766e;
+    margin-top: 0.18rem;
+    line-height: 1.35;
 }
 
 .design-meta small {
