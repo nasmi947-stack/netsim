@@ -366,9 +366,9 @@ $namaLengkap = $isLoggedIn ? ($_SESSION['nama_lengkap'] ?? 'Pengguna') : 'Mode T
             const c = (i, j) => L.push({ a: i, b: j, up: 1, load: 0 });
             const pc = (x, y) => a(x, y, 'dev', 'PC ' + (++k));
 
-            if (name === 'star') {
+           if (name === 'star') {
                 const s = a(0.5, 0.5, 'core', 'Switch');
-                rg(6, 0.5, 0.5, 0.38, 0.36).forEach((p) => c(s, pc(...p)));
+                rg(6, 0.5, 0.5, 0.42, 0.42).forEach((p) => c(s, pc(...p)));
             }
 
             if (name === 'bus') {
@@ -382,14 +382,14 @@ $namaLengkap = $isLoggedIn ? ($_SESSION['nama_lengkap'] ?? 'Pengguna') : 'Mode T
             }
 
             if (name === 'ring') {
-                const d = rg(8, 0.5, 0.5, 0.4, 0.34, -Math.PI / 2 + 0.39).map((p) => pc(...p));
-                d.forEach((v, i) => c(v, d[(i + 1) % 8]));
+            const d = rg(8, 0.5, 0.5, 0.42, 0.42, -Math.PI / 2 + 0.39).map((p) => pc(...p));
+            d.forEach((v, i) => c(v, d[(i + 1) % 8]));
             }
 
             if (name === 'mesh') {
-                const d = rg(6, 0.5, 0.5, 0.38, 0.34).map((p) => pc(...p));
+                const d = rg(6, 0.5, 0.5, 0.42, 0.42).map((p) => pc(...p));
                 for (let i = 0; i < 6; i++) {
-                    for (let j = i + 1; j < 6; j++) c(d[i], d[j]);
+                for (let j = i + 1; j < 6; j++) c(d[i], d[j]);
                 }
             }
 
@@ -601,8 +601,21 @@ $namaLengkap = $isLoggedIn ? ($_SESSION['nama_lengkap'] ?? 'Pengguna') : 'Mode T
                 : 'Tidak ada. Kehilangan satu node tidak memutus perangkat lain.';
         }
 
-        const X = (n) => 26 + n.x * (W - 52);
-        const Y = (n) => 34 + n.y * (H - 68);
+        const X = (n) => {
+    const innerW = W - 52;
+    const innerH = H - 68;
+    const minR = Math.min(innerW, innerH);
+    const cxOffset = 26 + (innerW - minR) / 2;
+    return cxOffset + n.x * minR;
+};
+
+const Y = (n) => {
+    const innerW = W - 52;
+    const innerH = H - 68;
+    const minR = Math.min(innerW, innerH);
+    const cyOffset = 34 + (innerH - minR) / 2;
+    return cyOffset + n.y * minR;
+};
         let W = 0;
         let H = 0;
 
