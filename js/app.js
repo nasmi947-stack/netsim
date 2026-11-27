@@ -11,6 +11,22 @@ let packetProgress = 0;
 let wavePhase = 0;
 let animationId = null;
 
+const exportState = window.NETSIM_EXPORT_DATA || {
+    app: 'NetSim',
+    user: { nama_lengkap: 'Mode Tamu', role: 'guest' },
+    report: {
+        total_simulations: 0,
+        total_designs: 0,
+        total_quiz_attempts: 0,
+        best_quiz_score: 0,
+        avg_quiz_score: 0,
+        explored_topologies: { star: false, mesh: false, p2p: false, p2mp: false }
+    },
+    logs: [],
+    designs: [],
+    quizzes: []
+};
+
 // Penjelasan keempat topologi nirkabel sesuai pilihan pengguna
 const topologyDescriptions = {
     star: `
@@ -159,7 +175,6 @@ function drawGrid() {
     }
 }
 
-// Gambar radius / gelombang sinyal nirkabel di sekitar node pusat yang aktif
 function drawSignalWaves(node) {
     if (!isConnected || node.isDown) return;
 
@@ -188,14 +203,12 @@ function drawNetwork() {
     const currentType = topologySelect.value;
     const data = topologies[currentType];
 
-    // Gambar radius cakupan sinyal nirkabel
     data.nodes.forEach(node => {
         if (node.isCenter) {
             drawSignalWaves(node);
         }
     });
 
-    // Gambar jalur sinyal nirkabel
     data.links.forEach(([fromIdx, toIdx]) => {
         const from = data.nodes[fromIdx];
         const to = data.nodes[toIdx];
@@ -222,7 +235,6 @@ function drawNetwork() {
         ctx.stroke();
         ctx.restore();
 
-        // Animasi paket data hanya pada jalur yang sehat dan aktif
         if (linkActive) {
             const px = from.x + (to.x - from.x) * packetProgress;
             const py = from.y + (to.y - from.y) * packetProgress;
@@ -238,7 +250,6 @@ function drawNetwork() {
         }
     });
 
-    // Gambar perangkat (node)
     data.nodes.forEach(node => {
         ctx.save();
         const nodeActive = isConnected && !node.isDown;
@@ -349,6 +360,49 @@ function stopSimulation() {
     drawNetwork();
 }
 
+// Perbarui Rapor Belajar secara langsung di halaman
+function refreshReportUi() {
+    if (document.body.dataset.loggedIn !== '1') return;
+
+    const simEl = document.getElementById('report-sim-count');
+    const desEl = document.getElementById('report-design-count');
+    const bestEl = document.getElementById('report-best-quiz');
+    const avgEl = document.getElementById('report-avg-quiz');
+    const expCountEl = document.getElementById('report-explored-count');
+
+    const r = exportState.report;
+    if (simEl) simEl.textContent = String(r.total_simulations);
+    if (desEl) desEl.textContent = String(r.total_designs);
+    if (bestEl) bestEl.textContent = String(r.best_quiz_score);
+    if (avgEl) avgEl.textContent = `${r.avg_quiz_score}/100`;
+
+    const labelMap = { star: 'Star', mesh: 'Mesh', p2p: 'P2P', p2mp: 'P2MP' };
+    let exploredTotal = 0;
+
+    Object.keys(labelMap).forEach((key) => {
+        const isDone = Boolean(r.explored_topologies && r.explored_topologies[key]);
+        if (isDone) exploredTotal++;
+
+        const badge = document.querySelector(`[data-topo-badge="${key}"]`);
+        if (badge) {
+            badge.className = `topo-badge ${isDone ? 'done' : 'pending'}`;
+            badge.textContent = `${labelMap[key]}: ${isDone ? 'Teruji' : 'Belum'}`;
+        }
+    });
+
+    if (expCountEl) expCountEl.textContent = `${exploredTotal}/4`;
+}
+
+function markTopologyExplored(topologyVal) {
+    const key = String(topologyVal || '').toLowerCase();
+    if (!exportState.report.explored_topologies) {
+        exportState.report.explored_topologies = { star: false, mesh: false, p2p: false, p2mp: false };
+    }
+    if (Object.prototype.hasOwnProperty.call(exportState.report.explored_topologies, key)) {
+        exportState.report.explored_topologies[key] = true;
+    }
+}
+
 function saveSimulationLog(topologyVal, statusText) {
     if (document.body.dataset.loggedIn !== '1') {
         return;
@@ -365,6 +419,17 @@ function saveSimulationLog(topologyVal, statusText) {
         .then(res => res.json())
         .then(data => {
             if (data.success) {
+                const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
+                exportState.report.total_simulations = (exportState.report.total_simulations || 0) + 1;
+                markTopologyExplored(topologyVal);
+                exportState.logs.unshift({
+                    topology_name: topologyVal,
+                    status_summary: statusText,
+                    created_at: nowStr
+                });
+                exportState.logs = exportState.logs.slice(0, 10);
+                refreshReportUi();
+
                 const historyList = document.getElementById('history-list');
                 if (!historyList) return;
 
@@ -372,7 +437,6 @@ function saveSimulationLog(topologyVal, statusText) {
                 if (emptyItem) emptyItem.remove();
 
                 const li = document.createElement('li');
-                const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
                 li.innerHTML = `<strong>${topologyVal.toUpperCase()}</strong> — <span>${statusText}</span> <small>(${nowStr})</small>`;
                 historyList.prepend(li);
 
@@ -384,7 +448,6 @@ function saveSimulationLog(topologyVal, statusText) {
         .catch(() => { });
 }
 
-// Klik pada perangkat untuk mematikan / mengaktifkan simulasi gangguan
 canvas.addEventListener('click', (event) => {
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -561,6 +624,12 @@ if (btnSaveDesign) {
                     const newEl = createDesignListElement(data.design);
                     savedDesignsList.prepend(newEl);
 
+                    exportState.report.total_designs = (exportState.report.total_designs || 0) + 1;
+                    markTopologyExplored(data.design.topology_type);
+                    exportState.designs.unshift(data.design);
+                    exportState.designs = exportState.designs.slice(0, 10);
+                    refreshReportUi();
+
                     if (designTitleInput) designTitleInput.value = '';
                     if (designNoteInput) designNoteInput.value = '';
                     setDesignFeedback(data.message || 'Rancangan tersimpan.', false);
@@ -609,6 +678,10 @@ if (savedDesignsList) {
                         const itemEl = deleteBtn.closest('.design-item');
                         if (itemEl) itemEl.remove();
 
+                        exportState.report.total_designs = Math.max(0, (exportState.report.total_designs || 1) - 1);
+                        exportState.designs = exportState.designs.filter(item => String(item.id) !== String(designId));
+                        refreshReportUi();
+
                         if (savedDesignsList.children.length === 0) {
                             savedDesignsList.innerHTML = '<li class="empty-history">Belum ada rancangan tersimpan.</li>';
                         }
@@ -624,18 +697,68 @@ if (savedDesignsList) {
     });
 }
 
-// Fitur Kuis Evaluasi
+// Fitur Kuis Evaluasi + Pembahasan Singkat
 const quizForm = document.getElementById('quiz-form');
 const quizResultBox = document.getElementById('quiz-result');
+const quizReviewBox = document.getElementById('quiz-review');
 const btnResetQuiz = document.getElementById('btn-reset-quiz');
 
-const clientAnswerKey = {
-    q1: 'a',
-    q2: 'b',
-    q3: 'a',
-    q4: 'c',
-    q5: 'b'
+const quizMeta = {
+    q1: {
+        label: 'Soal 1 (Star)',
+        correct: 'a',
+        correctText: 'Perangkat terhubung ke satu titik pusat seperti Access Point',
+        explanation: 'Pada topologi Star, perangkat klien terhubung melalui satu titik pusat (Access Point/Router).'
+    },
+    q2: {
+        label: 'Soal 2 (Mesh)',
+        correct: 'b',
+        correctText: 'Node saling terhubung melalui beberapa jalur alternatif',
+        explanation: 'Mesh memiliki banyak jalur antar-node sehingga data dapat mengambil rute alternatif saat satu jalur terganggu.'
+    },
+    q3: {
+        label: 'Soal 3 (P2P)',
+        correct: 'a',
+        correctText: 'Dua titik secara langsung melalui jaringan nirkabel',
+        explanation: 'Point-to-Point menghubungkan dua titik secara langsung untuk kebutuhan koneksi terarah antar-lokasi.'
+    },
+    q4: {
+        label: 'Soal 4 (P2MP)',
+        correct: 'c',
+        correctText: 'Satu titik pusat menghubungkan beberapa titik lainnya',
+        explanation: 'Point-to-Multipoint memancarkan sinyal dari satu titik pusat/base station ke beberapa titik penerima.'
+    },
+    q5: {
+        label: 'Soal 5 (Gangguan Star)',
+        correct: 'b',
+        correctText: 'Komunikasi perangkat klien melalui titik pusat terputus',
+        explanation: 'Jika titik pusat (Access Point) pada Star mati, seluruh komunikasi lewat titik pusat ikut terputus.'
+    }
 };
+
+function renderQuizReview(answers) {
+    if (!quizReviewBox) return;
+
+    const itemsHtml = Object.keys(quizMeta).map((key) => {
+        const meta = quizMeta[key];
+        const userAns = answers[key];
+        const isCorrect = userAns === meta.correct;
+
+        return `
+            <div class="review-item ${isCorrect ? 'correct' : 'wrong'}">
+                <div class="review-head">
+                    <strong>${escapeHtml(meta.label)}</strong>
+                    <span>${isCorrect ? 'Tepat' : 'Perlu Diperbaiki'}</span>
+                </div>
+                <p class="review-ans">Jawaban benar: <strong>${escapeHtml(meta.correctText)}</strong></p>
+                <p class="review-exp">${escapeHtml(meta.explanation)}</p>
+            </div>
+        `;
+    }).join('');
+
+    quizReviewBox.className = 'quiz-review';
+    quizReviewBox.innerHTML = `<h4>Pembahasan Singkat Jawaban</h4>${itemsHtml}`;
+}
 
 function prependQuizHistory(scoreText, statusText, dateText) {
     const quizHistoryList = document.getElementById('quiz-history-list');
@@ -660,12 +783,13 @@ if (quizForm) {
         const formData = new FormData(quizForm);
         const answers = {};
         let correctCount = 0;
-        const totalQuestions = Object.keys(clientAnswerKey).length;
+        const keys = Object.keys(quizMeta);
+        const totalQuestions = keys.length;
 
-        Object.keys(clientAnswerKey).forEach((key) => {
+        keys.forEach((key) => {
             const val = formData.get(key);
             answers[key] = val;
-            if (val === clientAnswerKey[key]) {
+            if (val === quizMeta[key].correct) {
                 correctCount++;
             }
         });
@@ -683,10 +807,12 @@ if (quizForm) {
             `;
         }
 
+        renderQuizReview(answers);
+
         if (document.body.dataset.loggedIn !== '1') {
             const saveNote = document.getElementById('quiz-save-note');
             if (saveNote) {
-                saveNote.textContent = 'Mode Tamu: hasil tampil langsung. Login untuk menyimpan skor ke database.';
+                saveNote.textContent = 'Mode Tamu: skor dan pembahasan tampil langsung. Login untuk menyimpan skor ke rapor & riwayat.';
             }
             return;
         }
@@ -700,11 +826,30 @@ if (quizForm) {
             .then(data => {
                 const saveNote = document.getElementById('quiz-save-note');
                 if (data.success) {
-                    if (saveNote) {
-                        saveNote.textContent = 'Skor berhasil disimpan ke riwayat akun Anda.';
-                    }
+                    const finalScore = typeof data.score === 'number' ? data.score : score;
+                    const finalPassed = typeof data.passed === 'boolean' ? data.passed : passed;
                     const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-                    prependQuizHistory(`Nilai ${data.score}/100`, data.passed ? 'Lulus' : 'Perlu Latihan', nowStr);
+
+                    const prevAttempts = exportState.report.total_quiz_attempts || 0;
+                    const prevAvg = exportState.report.avg_quiz_score || 0;
+                    const newAttempts = prevAttempts + 1;
+                    const newAvg = Math.round(((prevAvg * prevAttempts) + finalScore) / newAttempts);
+
+                    exportState.report.total_quiz_attempts = newAttempts;
+                    exportState.report.avg_quiz_score = newAvg;
+                    exportState.report.best_quiz_score = Math.max(exportState.report.best_quiz_score || 0, finalScore);
+                    exportState.quizzes.unshift({
+                        score: finalScore,
+                        passed: finalPassed ? 1 : 0,
+                        created_at: nowStr
+                    });
+                    exportState.quizzes = exportState.quizzes.slice(0, 10);
+                    refreshReportUi();
+
+                    if (saveNote) {
+                        saveNote.textContent = 'Skor berhasil disimpan ke riwayat dan rapor belajar akun Anda.';
+                    }
+                    prependQuizHistory(`Nilai ${finalScore}/100`, finalPassed ? 'Lulus' : 'Perlu Latihan', nowStr);
                 } else if (saveNote) {
                     saveNote.textContent = data.message || 'Skor belum tersimpan ke database.';
                 }
@@ -722,6 +867,87 @@ if (btnResetQuiz && quizResultBox) {
     btnResetQuiz.addEventListener('click', () => {
         quizResultBox.className = 'quiz-result hidden';
         quizResultBox.innerHTML = '';
+        if (quizReviewBox) {
+            quizReviewBox.className = 'quiz-review hidden';
+            quizReviewBox.innerHTML = '';
+        }
+    });
+}
+
+// Fitur Ekspor Ringkasan (.txt) untuk Akun Login
+const btnExportSummary = document.getElementById('btn-export-summary');
+
+function buildSummaryText() {
+    const r = exportState.report || {};
+    const exp = r.explored_topologies || {};
+    const expLines = ['star', 'mesh', 'p2p', 'p2mp'].map(
+        k => `- ${k.toUpperCase()}: ${exp[k] ? 'Teruji' : 'Belum diuji'}`
+    ).join('\n');
+
+    const logLines = (exportState.logs && exportState.logs.length > 0)
+        ? exportState.logs.slice(0, 5).map(
+            l => `- [${l.created_at || '-'}] ${String(l.topology_name || '').toUpperCase()}: ${l.status_summary || ''}`
+        ).join('\n')
+        : '- Belum ada riwayat simulasi.';
+
+    const designLines = (exportState.designs && exportState.designs.length > 0)
+        ? exportState.designs.slice(0, 10).map(d => {
+            const downTxt = d.down_indices ? `Down: ${d.down_indices}` : 'Normal';
+            const noteTxt = d.scenario_note ? ` | Catatan: ${d.scenario_note}` : '';
+            return `- ${d.title || 'Tanpa Judul'} (${String(d.topology_type || '').toUpperCase()}, ${downTxt})${noteTxt}`;
+        }).join('\n')
+        : '- Belum ada rancangan tersimpan.';
+
+    const quizLines = (exportState.quizzes && exportState.quizzes.length > 0)
+        ? exportState.quizzes.slice(0, 5).map(q => {
+            const st = Number(q.passed) === 1 ? 'Lulus' : 'Perlu Latihan';
+            return `- [${q.created_at || '-'}] Nilai ${q.score}/100 (${st})`;
+        }).join('\n')
+        : '- Belum ada riwayat kuis.';
+
+    return [
+        '============================================================',
+        'RINGKASAN BELAJAR & RANCANGAN - NETSIM',
+        '============================================================',
+        `Tanggal Ekspor : ${exportState.exported_at || new Date().toISOString()}`,
+        `Pengguna       : ${exportState.user?.nama_lengkap || '-'} (${exportState.user?.role || '-'})`,
+        '',
+        '[RAPOR BELAJAR]',
+        `- Total Simulasi : ${r.total_simulations ?? 0}`,
+        `- Rancangan      : ${r.total_designs ?? 0}`,
+        `- Percobaan Kuis : ${r.total_quiz_attempts ?? 0}`,
+        `- Skor Terbaik   : ${r.best_quiz_score ?? 0}/100`,
+        `- Rata-rata Kuis : ${r.avg_quiz_score ?? 0}/100`,
+        expLines,
+        '',
+        '[RANCANGAN TOPOLOGI TERSIMPAN]',
+        designLines,
+        '',
+        '[RIWAYAT SIMULASI TERAKHIR]',
+        logLines,
+        '',
+        '[RIWAYAT SKOR KUIS]',
+        quizLines,
+        '============================================================'
+    ].join('\n');
+}
+
+if (btnExportSummary) {
+    btnExportSummary.addEventListener('click', () => {
+        if (document.body.dataset.loggedIn !== '1') return;
+
+        const content = buildSummaryText();
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+
+        link.href = url;
+        link.download = `netsim-ringkasan-${dateStamp}.txt`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     });
 }
 

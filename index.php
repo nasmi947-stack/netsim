@@ -10,6 +10,8 @@ $role = $isLoggedIn ? ($_SESSION['role'] ?? 'guest') : 'guest';
 $recentLogs = [];
 $recentQuizzes = [];
 $savedDesigns = [];
+$allLogs = [];
+$allQuizzes = [];
 
 if ($isLoggedIn) {
     $userId = (int) $_SESSION['user_id'];
@@ -20,11 +22,13 @@ if ($isLoggedIn) {
             FROM simulation_logs
             WHERE user_id = :user_id
             ORDER BY created_at DESC
-            LIMIT 5
+            LIMIT 25
         ");
         $logStmt->execute([':user_id' => $userId]);
-        $recentLogs = $logStmt->fetchAll();
+        $allLogs = $logStmt->fetchAll();
+        $recentLogs = array_slice($allLogs, 0, 5);
     } catch (PDOException $e) {
+        $allLogs = [];
         $recentLogs = [];
     }
 
@@ -34,11 +38,13 @@ if ($isLoggedIn) {
             FROM quiz_results
             WHERE user_id = :user_id
             ORDER BY created_at DESC
-            LIMIT 5
+            LIMIT 25
         ");
         $quizStmt->execute([':user_id' => $userId]);
-        $recentQuizzes = $quizStmt->fetchAll();
+        $allQuizzes = $quizStmt->fetchAll();
+        $recentQuizzes = array_slice($allQuizzes, 0, 5);
     } catch (PDOException $e) {
+        $allQuizzes = [];
         $recentQuizzes = [];
     }
 
@@ -56,6 +62,67 @@ if ($isLoggedIn) {
         $savedDesigns = [];
     }
 }
+
+// Hitung statistik Rapor Belajar
+$totalSimulations = count($allLogs);
+$totalDesigns = count($savedDesigns);
+$totalQuizAttempts = count($allQuizzes);
+$bestQuizScore = 0;
+$avgQuizScore = 0;
+
+if ($totalQuizAttempts > 0) {
+    $sumScores = 0;
+    foreach ($allQuizzes as $q) {
+        $s = (int) ($q['score'] ?? 0);
+        $sumScores += $s;
+        if ($s > $bestQuizScore) {
+            $bestQuizScore = $s;
+        }
+    }
+    $avgQuizScore = (int) round($sumScores / $totalQuizAttempts);
+}
+
+$exploredTopologies = [
+    'star' => false,
+    'mesh' => false,
+    'p2p'  => false,
+    'p2mp' => false,
+];
+
+foreach ($allLogs as $logRow) {
+    $tKey = strtolower(trim((string) ($logRow['topology_name'] ?? '')));
+    if (isset($exploredTopologies[$tKey])) {
+        $exploredTopologies[$tKey] = true;
+    }
+}
+foreach ($savedDesigns as $desRow) {
+    $tKey = strtolower(trim((string) ($desRow['topology_type'] ?? '')));
+    if (isset($exploredTopologies[$tKey])) {
+        $exploredTopologies[$tKey] = true;
+    }
+}
+
+$exploredCount = count(array_filter($exploredTopologies));
+
+$exportPayload = [
+    'app' => 'NetSim',
+    'exported_at' => date('Y-m-d H:i:s'),
+    'user' => [
+        'nama_lengkap' => $namaLengkap,
+        'role' => $role,
+    ],
+    'report' => [
+        'total_simulations' => $totalSimulations,
+        'total_designs' => $totalDesigns,
+        'total_quiz_attempts' => $totalQuizAttempts,
+        'best_quiz_score' => $bestQuizScore,
+        'avg_quiz_score' => $avgQuizScore,
+        'explored_topologies' => $exploredTopologies,
+    ],
+    'logs' => $recentLogs,
+    'designs' => $savedDesigns,
+    'quizzes' => $recentQuizzes,
+];
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -72,8 +139,10 @@ if ($isLoggedIn) {
             <p>Aplikasi Simulasi Topologi Jaringan Komputer Nirkabel Berbasis Web</p>
         </div>
         <div class="user-bar">
+            <a href="paket_sim.php" class="btn-login">Simulasi Paket &amp; SPOF</a>
             <?php if ($isLoggedIn): ?>
                 <span>Halo, <strong><?= htmlspecialchars($namaLengkap) ?></strong> (<?= htmlspecialchars($role) ?>)</span>
+                <button type="button" id="btn-export-summary" class="btn-export">Unduh Ringkasan (.txt)</button>
                 <a href="logout.php" class="btn-logout">Logout</a>
             <?php else: ?>
                 <span>Akses Langsung: <strong>Mode Tamu</strong></span>
@@ -108,6 +177,43 @@ if ($isLoggedIn) {
             <div class="status-box">
                 <h3>Status Koneksi</h3>
                 <p id="connection-status" class="status disconnected">Belum Terhubung</p>
+            </div>
+
+            <!-- Rapor Belajar Personal -->
+            <div class="report-box">
+                <h3>Rapor Belajar</h3>
+                <?php if (!$isLoggedIn): ?>
+                    <p class="guest-note">
+                        <a href="login.php">Login</a> untuk memantau rapor belajar, progres penguasaan 4 topologi, dan mengunduh ringkasan sesi Anda.
+                    </p>
+                <?php else: ?>
+                    <div class="report-stats">
+                        <div class="stat-pill">
+                            <strong id="report-sim-count"><?= $totalSimulations ?></strong>
+                            <span>Simulasi</span>
+                        </div>
+                        <div class="stat-pill">
+                            <strong id="report-design-count"><?= $totalDesigns ?></strong>
+                            <span>Rancangan</span>
+                        </div>
+                        <div class="stat-pill">
+                            <strong id="report-best-quiz"><?= $bestQuizScore ?></strong>
+                            <span>Skor Terbaik</span>
+                        </div>
+                    </div>
+                    <p class="report-subnote">
+                        Rata-rata kuis: <strong id="report-avg-quiz"><?= $avgQuizScore ?>/100</strong>
+                        (<?= $totalQuizAttempts ?>x percobaan) · Topologi diuji: <strong id="report-explored-count"><?= $exploredCount ?>/4</strong>
+                    </p>
+                    <div class="topo-progress-list">
+                        <?php foreach (['star' => 'Star', 'mesh' => 'Mesh', 'p2p' => 'P2P', 'p2mp' => 'P2MP'] as $tKey => $tLabel): ?>
+                            <?php $isDone = $exploredTopologies[$tKey]; ?>
+                            <span class="topo-badge <?= $isDone ? 'done' : 'pending' ?>" data-topo-badge="<?= $tKey ?>">
+                                <?= $tLabel ?>: <?= $isDone ? 'Teruji' : 'Belum' ?>
+                            </span>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <!-- Riwayat Simulasi Terakhir -->
@@ -220,7 +326,7 @@ if ($isLoggedIn) {
         <div class="quiz-header">
             <div>
                 <h2>3. Kuis Evaluasi Topologi Jaringan Nirkabel</h2>
-                <p>Kerjakan langsung di halaman ini. Skor langsung muncul, dan tersimpan otomatis ke akun jika sudah login.</p>
+                <p>Kerjakan langsung di halaman ini. Skor, pembahasan singkat, dan riwayat tersimpan otomatis ke akun jika sudah login.</p>
             </div>
             <?php if (!$isLoggedIn): ?>
                 <a href="login.php" class="btn-login">Login untuk Simpan Skor</a>
@@ -270,6 +376,7 @@ if ($isLoggedIn) {
                 </div>
 
                 <div id="quiz-result" class="quiz-result hidden"></div>
+                <div id="quiz-review" class="quiz-review hidden"></div>
             </form>
 
             <aside class="quiz-history-card">
@@ -298,6 +405,9 @@ if ($isLoggedIn) {
         </div>
     </section>
 
+    <script>
+        window.NETSIM_EXPORT_DATA = <?= json_encode($exportPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;
+    </script>
     <script src="js/app.js"></script>
 </body>
 </html>
