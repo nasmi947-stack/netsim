@@ -1,8 +1,13 @@
 <?php
 session_start();
 
-$isLoggedIn = isset($_SESSION['user_id']);
-$namaLengkap = $isLoggedIn ? ($_SESSION['nama_lengkap'] ?? 'Pengguna') : 'Mode Tamu';
+if (!isset($_SESSION['user_id'])){
+    header('Location: login.php');
+    exit;
+}
+
+$namaLengkap = $_SESSION['nama_lengkap'] ?? 'Pengguna';
+$role = $_SESSION['role'] ?? 'user';
 ?>
 <!DOCTYPE html>
 <html lang="id">

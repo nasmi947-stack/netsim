@@ -956,4 +956,4 @@ if (topologyInfo && topologyDescriptions[topologySelect.value]) {
     topologyInfo.innerHTML = topologyDescriptions[topologySelect.value];
 }
 updateStatus();
-drawNetwork();
+drawNetwork(); 

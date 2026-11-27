@@ -139,9 +139,9 @@ $exportPayload = [
             <p>Aplikasi Simulasi Topologi Jaringan Komputer Nirkabel Berbasis Web</p>
         </div>
         <div class="user-bar">
-            <a href="paket_sim.php" class="btn-login">Simulasi Paket &amp; SPOF</a>
-            <?php if ($isLoggedIn): ?>
+                <?php if ($isLoggedIn): ?>
                 <span>Halo, <strong><?= htmlspecialchars($namaLengkap) ?></strong> (<?= htmlspecialchars($role) ?>)</span>
+                <a href="paket_sim.php" class="btn-login">Simulasi Paket &amp; SPOF</a>
                 <button type="button" id="btn-export-summary" class="btn-export">Unduh Ringkasan (.txt)</button>
                 <a href="logout.php" class="btn-logout">Logout</a>
             <?php else: ?>
